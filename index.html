@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transcriptor en Vivo</title>
+<style>
+:root{--bg:#f4f1ec;--card:#fff;--ink:#1f1f1f;--muted:#6b6b6b;--accent:#691c32;--accent2:#9f2241;--ok:#1e7d4f;--line:#e3ddd3}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--accent);color:#fff;padding:18px 24px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;opacity:.85;font-size:13px}
+main{max-width:980px;margin:0 auto;padding:20px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{margin:0 0 10px;font-size:15px}
+label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{border:0;border-radius:8px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--accent2);color:#fff}
+.dark{background:#2b2b2b;color:#fff}
+.secondary{background:#efe9e0;color:var(--ink)}
+.status{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);align-items:center;margin-top:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block;margin-right:6px;vertical-align:middle}
+.dot.on{background:#d62d2d;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.meter{flex:1;min-width:140px;height:8px;background:#eee;border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
+#transcript{max-height:60vh;overflow:auto}
+.frag{padding:10px 0;border-bottom:1px solid var(--line)}
+.frag:last-child{border-bottom:0}
+.frag .t{font-size:12px;color:var(--accent2);font-weight:700}
+.frag .x{white-space:pre-wrap;line-height:1.55;margin-top:4px}
+.frag.pend .x{color:var(--muted);font-style:italic}
+.frag.err .x{color:#b00020}
+.frag.sil .x{color:var(--muted);font-size:13px}
+.empty{color:var(--muted);text-align:center;padding:30px}
+.aviso{font-size:13px;background:#fff7e6;border:1px solid #f0d9a8;padding:10px 12px;border-radius:8px;line-height:1.5}
+#resumenBox{display:none}
+#resumenTxt{white-space:pre-wrap;line-height:1.55;font-size:14px}
+a{color:var(--accent2);font-weight:600}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Transcriptor en Vivo</h1>
+  <p>Escucha el audio de una pestaña (YouTube en vivo) y lo transcribe con Gemini en tiempo casi real.</p>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Configuración</h2>
+    <label for="url">URL de tu Apps Script (termina en /exec)</label>
+    <input id="url" placeholder="https://script.google.com/macros/s/.../exec">
+    <div class="grid">
+      <div>
+        <label for="sesion">Nombre de la sesión</label>
+        <input id="sesion">
+      </div>
+      <div>
+        <label for="segundos">Tamaño de cada fragmento</label>
+        <select id="segundos">
+          <option value="30">30 segundos (más rápido)</option>
+          <option value="45" selected>45 segundos</option>
+          <option value="60">60 segundos (menos consumo)</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="btnIniciar">▶ Iniciar</button>
+      <button class="dark" id="btnDetener" disabled>■ Detener</button>
+      <button class="secondary" id="btnResumir" disabled>Resumir y crear documento</button>
+      <button class="secondary" id="btnCopiar" disabled>Copiar todo</button>
+    </div>
+    <div class="status">
+      <span><span class="dot" id="dot"></span><span id="estado">Listo</span></span>
+      <span>Tiempo: <b id="reloj">00:00</b></span>
+      <span>En cola: <b id="cola">0</b></span>
+      <div class="meter" title="Nivel de audio"><i id="nivel"></i></div>
+    </div>
+  </div>
+
+  <div class="aviso">
+    <b>Cómo usarlo:</b> abre el video en vivo en otra pestaña de Chrome (en computadora). Da clic en <b>Iniciar</b>, elige
+    <b>Pestaña de Chrome</b> → la pestaña de YouTube → activa <b>"Compartir también el audio de la pestaña"</b> → <b>Compartir</b>.
+    Deja esa pestaña abierta; el texto aparece aquí con aproximadamente un minuto de retraso.
+  </div>
+
+  <div class="card" id="resumenBox">
+    <h2>Resumen</h2>
+    <div id="resumenLink" style="margin-bottom:10px"></div>
+    <div id="resumenTxt"></div>
+  </div>
+
+  <div class="card">
+    <h2>Transcripción</h2>
+    <div id="transcript"><div class="empty" id="vacio">Aún no hay texto. Inicia una transcripción.</div></div>
+  </div>
+</main>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+    set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  };
+
+  const TASA_SALIDA = 16000;     // 16 kHz mono: suficiente para voz
+  const UMBRAL_SILENCIO = 0.004; // fragmentos más bajos no se envían
+
+  let stream = null, ctx = null, proc = null, src = null, silencio = null;
+  let buffers = [], bufLen = 0, inRate = 48000;
+  let timerCorte = null, timerReloj = null, inicio = 0, inicioFrag = 0;
+  let indice = 0, grabando = false, enviando = false, ultimoTexto = '';
+  const cola = [];
+  const fragmentos = []; // {hora, minuto, texto}
+
+  $('url').value = store.get('tv_url') || '';
+  $('sesion').value = 'Entrevista ' + new Date().toLocaleString('es-MX', {dateStyle:'short', timeStyle:'short'});
+  $('btnIniciar').onclick = iniciar;
+  $('btnDetener').onclick = detener;
+  $('btnResumir').onclick = resumir;
+  $('btnCopiar').onclick = copiar;
+
+  function setEstado(t, on){ $('estado').textContent = t; $('dot').classList.toggle('on', !!on); }
+  function mmss(ms){ const s = Math.max(0, Math.floor(ms/1000)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); }
+  function actualizarCola(){ $('cola').textContent = cola.length + (enviando ? 1 : 0); }
+
+  async function iniciar(){
+    const url = $('url').value.trim();
+    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){
+      alert('Pega la URL de tu Apps Script. Debe terminar en /exec');
+      return;
+    }
+    store.set('tv_url', url);
+
+    try{
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false },
+        systemAudio: 'include'
+      });
+    }catch(e){
+      setEstado('Cancelado');
+      return;
+    }
+
+    const pistasAudio = stream.getAudioTracks();
+    if(!pistasAudio.length){
+      stream.getTracks().forEach(t => t.stop());
+      alert('No se compartió el audio.\n\nVuelve a intentarlo: elige "Pestaña de Chrome", selecciona la pestaña de YouTube y activa "Compartir también el audio de la pestaña".');
+      return;
+    }
+    stream.getTracks().forEach(t => t.onended = detener);
+
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    inRate = ctx.sampleRate;
+    src = ctx.createMediaStreamSource(new MediaStream(pistasAudio));
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+    silencio = ctx.createGain();
+    silencio.gain.value = 0; // no repetir el audio por las bocinas
+    proc.onaudioprocess = e => {
+      if(!grabando) return;
+      const d = e.inputBuffer.getChannelData(0);
+      buffers.push(new Float32Array(d));
+      bufLen += d.length;
+      medirNivel(d);
+    };
+    src.connect(proc); proc.connect(silencio); silencio.connect(ctx.destination);
+
+    grabando = true;
+    inicio = Date.now(); inicioFrag = inicio;
+    timerCorte = setInterval(cortar, (+$('segundos').value) * 1000);
+    timerReloj = setInterval(() => { $('reloj').textContent = mmss(Date.now() - inicio); }, 500);
+
+    $('btnIniciar').disabled = true; $('btnDetener').disabled = false;
+    $('sesion').disabled = true; $('segundos').disabled = true; $('url').disabled = true;
+    setEstado('Escuchando…', true);
+  }
+
+  function detener(){
+    if(!grabando) return;
+    cortar();            // envía lo último que se grabó
+    grabando = false;
+    clearInterval(timerCorte); clearInterval(timerReloj);
+    try{ stream && stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); }catch(e){}
+    try{ src && src.disconnect(); proc && proc.disconnect(); silencio && silencio.disconnect(); }catch(e){}
+    try{ ctx && ctx.close(); }catch(e){}
+    stream = ctx = proc = src = silencio = null;
+    $('nivel').style.width = '0';
+    $('btnIniciar').disabled = false; $('btnDetener').disabled = true;
+    $('sesion').disabled = false; $('segundos').disabled = false; $('url').disabled = false;
+    setEstado(cola.length || enviando ? 'Detenido · terminando de transcribir…' : 'Detenido');
+  }
+
+  function medirNivel(d){
+    let s = 0;
+    for(let i = 0; i < d.length; i += 4) s += d[i]*d[i];
+    const rms = Math.sqrt(s / (d.length/4));
+    $('nivel').style.width = Math.min(100, rms * 400) + '%';
+  }
+
+  function cortar(){
+    if(!bufLen) return;
+    const datos = new Float32Array(bufLen);
+    let off = 0;
+    for(const b of buffers){ datos.set(b, off); off += b.length; }
+    buffers = []; bufLen = 0;
+
+    indice++;
+    const ahora = new Date();
+    const hora = ahora.toLocaleTimeString('es-MX', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    const minuto = mmss(inicioFrag - inicio);
+    inicioFrag = ahora.getTime();
+
+    let s = 0;
+    for(let i = 0; i < datos.length; i += 8) s += datos[i]*datos[i];
+    const rms = Math.sqrt(s / (datos.length/8));
+
+    const el = agregarFrag(hora, minuto);
+    if(rms < UMBRAL_SILENCIO){
+      el.classList.add('sil');
+      el.querySelector('.x').textContent = '(silencio, no se envió)';
+      return;
+    }
+    el.classList.add('pend');
+    el.querySelector('.x').textContent = 'Transcribiendo…';
+
+    const wav = codificarWAV(reducir(datos, inRate, TASA_SALIDA), TASA_SALIDA);
+    cola.push({ indice, hora, minuto, wav, el });
+    actualizarCola();
+    procesarCola();
+  }
+
+  function reducir(datos, deTasa, aTasa){
+    if(deTasa === aTasa) return datos;
+    const ratio = deTasa / aTasa;
+    const n = Math.floor(datos.length / ratio);
+    const out = new Float32Array(n);
+    let pos = 0;
+    for(let i = 0; i < n; i++){
+      const fin = Math.floor((i + 1) * ratio);
+      let suma = 0, c = 0;
+      for(; pos < fin && pos < datos.length; pos++){ suma += datos[pos]; c++; }
+      out[i] = c ? suma / c : 0;
+    }
+    return out;
+  }
+
+  function codificarWAV(m, tasa){
+    const buf = new ArrayBuffer(44 + m.length * 2);
+    const v = new DataView(buf);
+    const txt = (o, s) => { for(let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    txt(0, 'RIFF'); v.setUint32(4, 36 + m.length * 2, true); txt(8, 'WAVE');
+    txt(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, tasa, true); v.setUint32(28, tasa * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    txt(36, 'data'); v.setUint32(40, m.length * 2, true);
+    let o = 44;
+    for(let i = 0; i < m.length; i++, o += 2){
+      const x = Math.max(-1, Math.min(1, m[i]));
+      v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7FFF, true);
+    }
+    return new Blob([buf], {type:'audio/wav'});
+  }
+
+  function aBase64(blob){
+    return new Promise((ok, mal) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result).split(',')[1]);
+      r.onerror = mal;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function enviar(datos){
+    const r = await fetch($('url').value.trim(), {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify(datos)
+    });
+    return r.json();
+  }
+
+  async function procesarCola(){
+    if(enviando) return;
+    enviando = true;
+    while(cola.length){
+      const item = cola.shift();
+      actualizarCola();
+      const x = item.el.querySelector('.x');
+      let hecho = false, error = '';
+      for(let intento = 1; intento <= 2 && !hecho; intento++){
+        try{
+          const j = await enviar({
+            accion: 'transcribir',
+            sesion: $('sesion').value.trim(),
+            indice: item.indice, hora: item.hora, minuto: item.minuto,
+            contexto: ultimoTexto,
+            audio: await aBase64(item.wav)
+          });
+          if(j.ok){
+            hecho = true;
+            item.el.classList.remove('pend');
+            x.textContent = j.texto;
+            if(j.texto !== '[sin voz]'){
+              ultimoTexto = j.texto.slice(-400);
+              fragmentos.push({ hora:item.hora, minuto:item.minuto, texto:j.texto });
+              $('btnCopiar').disabled = false; $('btnResumir').disabled = false;
+            }
+          }else{ error = j.error || 'Error desconocido'; }
+        }catch(e){ error = 'Sin conexión con Apps Script'; }
+        if(!hecho && intento === 1) await new Promise(r => setTimeout(r, 3000));
+      }
+      if(!hecho){
+        item.el.classList.remove('pend'); item.el.classList.add('err');
+        x.textContent = '⚠ ' + error;
+      }
+      $('transcript').scrollTop = $('transcript').scrollHeight;
+    }
+    enviando = false;
+    actualizarCola();
+    if(!grabando && $('estado').textContent.indexOf('terminando') >= 0) setEstado('Detenido');
+  }
+
+  function agregarFrag(hora, minuto){
+    const v = $('vacio'); if(v) v.remove();
+    const el = document.createElement('div');
+    el.className = 'frag';
+    const t = document.createElement('div'); t.className = 't'; t.textContent = hora + ' · min ' + minuto;
+    const x = document.createElement('div'); x.className = 'x';
+    el.appendChild(t); el.appendChild(x);
+    $('transcript').appendChild(el);
+    $('transcript').scrollTop = $('transcript').scrollHeight;
+    return el;
+  }
+
+  async function resumir(){
+    if((cola.length || enviando) && !confirm('Todavía hay fragmentos transcribiéndose. ¿Resumir de todos modos?')) return;
+    const b = $('btnResumir');
+    b.disabled = true; b.textContent = 'Generando resumen…';
+    try{
+      const j = await enviar({ accion:'resumir', sesion:$('sesion').value.trim() });
+      if(!j.ok) throw new Error(j.error);
+      $('resumenBox').style.display = 'block';
+      $('resumenTxt').textContent = j.resumen;
+      const l = $('resumenLink'); l.textContent = '';
+      if(j.url){
+        const a = document.createElement('a');
+        a.href = j.url; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = 'Abrir documento en Google Docs →';
+        l.appendChild(a);
+      }
+      $('resumenBox').scrollIntoView({behavior:'smooth'});
+    }catch(e){
+      alert('No se pudo generar el resumen: ' + (e.message || e));
+    }
+    b.disabled = false; b.textContent = 'Resumir y crear documento';
+  }
+
+  async function copiar(){
+    const txt = fragmentos.map(f => '[' + f.hora + ']\n' + f.texto).join('\n\n');
+    try{
+      await navigator.clipboard.writeText(txt);
+      $('btnCopiar').textContent = '✓ Copiado';
+    }catch(e){
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta);
+      ta.select(); document.execCommand('copy'); ta.remove();
+      $('btnCopiar').textContent = '✓ Copiado';
+    }
+    setTimeout(() => { $('btnCopiar').textContent = 'Copiar todo'; }, 1500);
+  }
+
+  window.addEventListener('beforeunload', e => { if(grabando || cola.length){ e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+</body>
+</html>

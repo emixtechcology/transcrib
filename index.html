@@ -55,7 +55,7 @@ a{color:var(--accent2);font-weight:600}
   <div class="card">
     <h2>Configuración</h2>
     <label for="url">URL de tu Apps Script (termina en /exec)</label>
-    <input id="url" placeholder="https://script.google.com/macros/s/AKfycbxf0cpRq8P22wZbQcDNIF3QtDWSwGDehMIZD0hykxu4DfNqpLotZuYrhoztQ3abl9-F/exec">
+    <input id="url" placeholder="https://script.google.com/macros/s/.../exec">
     <div class="grid">
       <div>
         <label for="sesion">Nombre de la sesión</label>
@@ -139,10 +139,20 @@ a{color:var(--accent2);font-weight:600}
     }
     store.set('tv_url', url);
 
+    const ua = navigator.userAgent;
+    const esChromium = /Chrome\/|Edg\//.test(ua) && !/OPR\/|Firefox\//.test(ua) && !!(navigator.userAgentData);
+    if(!esChromium || /Mobi|Android|iPhone|iPad/.test(ua)){
+      alert('Este navegador no permite captar el audio de otra pestaña.\n\nAbre esta página en Google Chrome (o Microsoft Edge) en tu computadora.');
+      return;
+    }
+
     try{
       stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+        video: { displaySurface: 'browser' },   // abre el cuadro directo en "Pestaña de Chrome"
         audio: { echoCancellation:false, noiseSuppression:false, autoGainControl:false },
+        preferCurrentTab: false,
+        selfBrowserSurface: 'exclude',          // no muestra la pestaña del transcriptor
+        surfaceSwitching: 'include',
         systemAudio: 'include'
       });
     }catch(e){

@@ -54,9 +54,7 @@ a{color:var(--accent2);font-weight:600}
 <main>
   <div class="card">
     <h2>Configuración</h2>
-    <label for="url">URL de tu Apps Script (termina en /exec)</label>
-    <input id="url" placeholder="https://script.google.com/macros/s/.../exec">
-    <div class="grid">
+    <div class="grid" style="margin-top:0">
       <div>
         <label for="sesion">Nombre de la sesión</label>
         <input id="sesion">
@@ -104,6 +102,9 @@ a{color:var(--accent2);font-weight:600}
 
 <script>
 (function(){
+  // ▼▼▼ URL de tu Apps Script (la que termina en /exec) ▼▼▼
+  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxf0cpRq8P22wZbQcDNIF3QtDWSwGDehMIZD0hykxu4DfNqpLotZuYrhoztQ3abl9-F/exec';
+  // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
   const $ = id => document.getElementById(id);
   const store = {
     get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
@@ -120,7 +121,6 @@ a{color:var(--accent2);font-weight:600}
   const cola = [];
   const fragmentos = []; // {hora, minuto, texto}
 
-  $('url').value = store.get('tv_url') || '';
   $('sesion').value = 'Entrevista ' + new Date().toLocaleString('es-MX', {dateStyle:'short', timeStyle:'short'});
   $('btnIniciar').onclick = iniciar;
   $('btnDetener').onclick = detener;
@@ -132,13 +132,6 @@ a{color:var(--accent2);font-weight:600}
   function actualizarCola(){ $('cola').textContent = cola.length + (enviando ? 1 : 0); }
 
   async function iniciar(){
-    const url = $('url').value.trim();
-    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){
-      alert('Pega la URL de tu Apps Script. Debe terminar en /exec');
-      return;
-    }
-    store.set('tv_url', url);
-
     const ua = navigator.userAgent;
     const esChromium = /Chrome\/|Edg\//.test(ua) && !/OPR\/|Firefox\//.test(ua) && !!(navigator.userAgentData);
     if(!esChromium || /Mobi|Android|iPhone|iPad/.test(ua)){
@@ -189,7 +182,7 @@ a{color:var(--accent2);font-weight:600}
     timerReloj = setInterval(() => { $('reloj').textContent = mmss(Date.now() - inicio); }, 500);
 
     $('btnIniciar').disabled = true; $('btnDetener').disabled = false;
-    $('sesion').disabled = true; $('segundos').disabled = true; $('url').disabled = true;
+    $('sesion').disabled = true; $('segundos').disabled = true;
     setEstado('Escuchando…', true);
   }
 
@@ -204,7 +197,7 @@ a{color:var(--accent2);font-weight:600}
     stream = ctx = proc = src = silencio = null;
     $('nivel').style.width = '0';
     $('btnIniciar').disabled = false; $('btnDetener').disabled = true;
-    $('sesion').disabled = false; $('segundos').disabled = false; $('url').disabled = false;
+    $('sesion').disabled = false; $('segundos').disabled = false;
     setEstado(cola.length || enviando ? 'Detenido · terminando de transcribir…' : 'Detenido');
   }
 
@@ -288,7 +281,7 @@ a{color:var(--accent2);font-weight:600}
   }
 
   async function enviar(datos){
-    const r = await fetch($('url').value.trim(), {
+    const r = await fetch(APPS_SCRIPT_URL, {
       method: 'POST',
       headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify(datos)
@@ -323,7 +316,7 @@ a{color:var(--accent2);font-weight:600}
               $('btnCopiar').disabled = false; $('btnResumir').disabled = false;
             }
           }else{ error = j.error || 'Error desconocido'; }
-        }catch(e){ error = 'Sin conexión con Apps Script'; }
+        }catch(e){ error = 'Sin conexión con Apps Script (revisa internet o la URL en el código)'; }
         if(!hecho && intento === 1) await new Promise(r => setTimeout(r, 3000));
       }
       if(!hecho){

@@ -42,6 +42,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #resumenBox{display:none}
 #resumenTxt{white-space:pre-wrap;line-height:1.55;font-size:14px}
 a{color:var(--accent2);font-weight:600}
+a.primary{color:#fff}a.secondary{color:var(--ink)}
 @media(max-width:640px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -68,10 +69,14 @@ a{color:var(--accent2);font-weight:600}
         </select>
       </div>
     </div>
+    <div style="margin-top:12px">
+      <label for="video">Link del video (opcional, aparece en la tarjeta)</label>
+      <input id="video" placeholder="https://www.youtube.com/watch?v=...">
+    </div>
     <div class="row" style="margin-top:14px">
       <button class="primary" id="btnIniciar">▶ Iniciar</button>
       <button class="dark" id="btnDetener" disabled>■ Detener</button>
-      <button class="secondary" id="btnResumir" disabled>Resumir y crear documento</button>
+      <button class="secondary" id="btnResumir" disabled>Generar tarjeta informativa</button>
       <button class="secondary" id="btnCopiar" disabled>Copiar todo</button>
     </div>
     <div class="status">
@@ -89,8 +94,8 @@ a{color:var(--accent2);font-weight:600}
   </div>
 
   <div class="card" id="resumenBox">
-    <h2>Resumen</h2>
-    <div id="resumenLink" style="margin-bottom:10px"></div>
+    <h2 id="resumenTit">Tarjeta informativa lista</h2>
+    <div id="resumenLink" class="row" style="margin-bottom:12px"></div>
     <div id="resumenTxt"></div>
   </div>
 
@@ -103,7 +108,7 @@ a{color:var(--accent2);font-weight:600}
 <script>
 (function(){
   // ▼▼▼ URL de tu Apps Script (la que termina en /exec) ▼▼▼
-  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxf0cpRq8P22wZbQcDNIF3QtDWSwGDehMIZD0hykxu4DfNqpLotZuYrhoztQ3abl9-F/exec';
+  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby4DwN7XODGkQhhVPWKbCVH8UxWJkx9aOBOa5eUCgMQHdQaeaJsUcGpe4DoVgi4j2Ia/exec';
   // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
   const $ = id => document.getElementById(id);
   const store = {
@@ -343,30 +348,33 @@ a{color:var(--accent2);font-weight:600}
   }
 
   async function resumir(){
-    if((cola.length || enviando) && !confirm('Todavía hay fragmentos transcribiéndose. ¿Resumir de todos modos?')) return;
+    if((cola.length || enviando) && !confirm('Todavía hay fragmentos transcribiéndose. ¿Generar la tarjeta de todos modos?')) return;
     const b = $('btnResumir');
-    b.disabled = true; b.textContent = 'Generando resumen…';
+    b.disabled = true; b.textContent = 'Elaborando tarjeta… (hasta 1 min)';
     try{
-      const j = await enviar({ accion:'resumir', sesion:$('sesion').value.trim() });
+      const j = await enviar({ accion:'resumir', sesion:$('sesion').value.trim(), video:$('video').value.trim() });
       if(!j.ok) throw new Error(j.error);
       $('resumenBox').style.display = 'block';
+      $('resumenTit').textContent = j.titulo ? 'Tarjeta lista · ' + j.titulo : 'Tarjeta informativa lista';
       $('resumenTxt').textContent = j.resumen;
       const l = $('resumenLink'); l.textContent = '';
-      if(j.url){
+      const boton = (href, txt, cls) => {
         const a = document.createElement('a');
-        a.href = j.url; a.target = '_blank'; a.rel = 'noopener';
-        a.textContent = 'Abrir documento en Google Docs →';
+        a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = txt;
+        a.className = cls; a.style.cssText = 'text-decoration:none;padding:10px 16px;border-radius:8px;display:inline-block';
         l.appendChild(a);
-      }
+      };
+      if(j.url) boton(j.url, 'Abrir en Google Docs', 'primary');
+      if(j.pdf) boton(j.pdf, 'Ver PDF', 'secondary');
       $('resumenBox').scrollIntoView({behavior:'smooth'});
     }catch(e){
-      alert('No se pudo generar el resumen: ' + (e.message || e));
+      alert('No se pudo generar la tarjeta: ' + (e.message || e));
     }
-    b.disabled = false; b.textContent = 'Resumir y crear documento';
+    b.disabled = false; b.textContent = 'Generar tarjeta informativa';
   }
 
   async function copiar(){
-    const txt = fragmentos.map(f => '[' + f.hora + ']\n' + f.texto).join('\n\n');
+    const txt = fragmentos.map(f => f.texto).join('\n\n');
     try{
       await navigator.clipboard.writeText(txt);
       $('btnCopiar').textContent = '✓ Copiado';
